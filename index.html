@@ -121,6 +121,7 @@
     flex: none; font-family: var(--mono); font-size: 10px;
     font-weight: 600; padding: 1px 6px; border-radius: 999px;
     margin-right: 6px; background: var(--surface-alt); color: var(--dim);
+    width: 62px; box-sizing: border-box; text-align: center;
   }
   .tag-personal { background: #dcfce7; color: #166534; }
   .tag-work { background: #dbeafe; color: #1e40af; }
@@ -636,6 +637,7 @@ function renderRow(e, section) {
     main.appendChild(grip);
     attachDrag(grip, wrap, e, section);
   }
+
 
   if (section === 'today' || section === 'done') {
     var list = listById(e.listId);
