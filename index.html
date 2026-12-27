@@ -253,6 +253,7 @@
 var BACKEND_URL = 'https://script.google.com/macros/s/AKfycbzy45pN7hzh6hJyh3Yd8HJ4pbZUHel-BrPMVNacgHtv_0tygQyUaCrifCshCxFYdEpT2A/exec';
 
 var LS_BACKEND = 'todo.backend', LS_TOKEN = 'todo.token';
+var LS_CACHE = 'todo.cache.v1';
 var backendUrl = null, token = null;
 
 (function readConfig() {
@@ -288,6 +289,26 @@ var pendingRemote = null;                      // {revision, state} deferred
 var flushTimer = null, flushing = false;
 
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function saveCache() {
+  try {
+    localStorage.setItem(LS_CACHE, JSON.stringify({
+      state: state, serverState: serverState, serverRevision: serverRevision
+    }));
+  } catch (e) { /* storage full/unavailable; cache is best-effort */ }
+}
+function loadCache() {
+  try {
+    var c = JSON.parse(localStorage.getItem(LS_CACHE) || 'null');
+    if (c && c.state && c.state.lists && c.state.entries) {
+      state = c.state;
+      serverState = c.serverState || clone(c.state);
+      serverRevision = typeof c.serverRevision === 'number'
+        ? c.serverRevision : -1;
+      return true;
+    }
+  } catch (e) { /* corrupted cache; ignore */ }
+  return false;
+}
 function nowISO() { return new Date().toISOString(); }
 function uid() {
   return crypto.randomUUID ? crypto.randomUUID()
@@ -353,6 +374,7 @@ function commit(mutFn, opts) {
     redoStack = [];
   }
   mutFn(state);
+  saveCache();
   if (!opts.noRender) render();
   scheduleFlush();
 }
@@ -360,12 +382,14 @@ function undo() {
   if (!undoStack.length) return;
   redoStack.push(clone(state));
   state = undoStack.pop();
+  saveCache();
   render(); scheduleFlush();
 }
 function redo() {
   if (!redoStack.length) return;
   undoStack.push(clone(state));
   state = redoStack.pop();
+  saveCache();
   render(); scheduleFlush();
 }
 document.addEventListener('keydown', function (ev) {
@@ -493,7 +517,13 @@ function mergeStates(base, local, remote) {
     merged[key].forEach(function (x, i) {
       var b = baseMap[x.id], l = localMap[x.id];
       if (b && l && JSON.stringify(b) !== JSON.stringify(l)) {
-        merged[key][i] = clone(l); // locally edited wins
+        // Field-level three-way merge: fields changed locally (vs base)
+        // win; fields only changed remotely keep the remote value.
+        var m = clone(x);
+        Object.keys(l).forEach(function (k) {
+          if (JSON.stringify(b[k]) !== JSON.stringify(l[k])) m[k] = clone(l[k]);
+        });
+        merged[key][i] = m;
       }
     });
     // additions
@@ -531,11 +561,13 @@ function flush() {
       if (resp.ok) {
         serverState = snapshot;
         serverRevision = resp.revision;
+        saveCache();
         if (diffOps(serverState, state).length) scheduleFlush();
       } else if (resp.error === 'conflict') {
         state = mergeStates(serverState, state, resp.state);
         serverState = resp.state;
         serverRevision = resp.revision;
+        saveCache();
         render();
         scheduleFlush();
       } else {
@@ -558,6 +590,7 @@ function adoptRemote(revision, remoteState) {
   }
   serverState = clone(remoteState);
   serverRevision = revision;
+  saveCache();
   render();
   scheduleFlush();
 }
@@ -582,6 +615,7 @@ setInterval(poll, 5000);
 document.addEventListener('visibilitychange', function () {
   if (!document.hidden) poll();
 });
+window.addEventListener('online', function () { poll(); scheduleFlush(); });
 
 /* ================= rendering ================= */
 var ICONS = {
@@ -1075,14 +1109,19 @@ function boot() {
     return;
   }
   document.getElementById('app').hidden = false;
-  render();
+  var hadCache = loadCache();
+  render();               // cached list shows instantly, even offline
+  if (hadCache) scheduleFlush();  // push any offline edits from last session
   api({ action: 'get' }).then(function (resp) {
     if (resp.ok) {
       adoptRemote(resp.revision, resp.state);
-    } else {
+    } else if (!hadCache) {
       toast('Load failed: ' + (resp.error || 'unknown'));
     }
-  }).catch(function () { toast('Could not reach backend'); });
+  }).catch(function () {
+    if (hadCache) toast('Offline — showing cached list');
+    else toast('Could not reach backend');
+  });
 
   if ('serviceWorker' in navigator &&
       location.protocol.indexOf('http') === 0) {
