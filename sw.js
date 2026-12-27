@@ -1,6 +1,6 @@
 // Cache-first for the app shell so launches are instant; the API is a
 // POST to another origin and is never intercepted.
-var CACHE = 'todo-v1';
+var CACHE = 'todo-v2';
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) {
     return c.addAll(['./', './index.html']);
