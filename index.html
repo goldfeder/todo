@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#d4d4d4">
+<title>Todo</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%232e7d32'/%3E%3Cpath d='M28 52 L44 68 L74 34' stroke='white' stroke-width='11' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #d4d4d4;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 14px; color: #222;
+    -webkit-text-size-adjust: 100%;
+  }
+  #app { max-width: 1080px; margin: 0 auto; padding: 10px 10px 60px; }
+  .section-title {
+    font-size: 12px; font-weight: 700; letter-spacing: .06em;
+    text-transform: uppercase; color: #555; margin: 10px 2px 4px;
+  }
+  #today-wrap { width: calc(50% - 8px); margin: 0 auto; }
+  #lists { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  #done-wrap { width: calc(50% - 8px); margin: 0 auto; }
+  @media (max-width: 700px) {
+    #lists { grid-template-columns: 1fr; }
+    #today-wrap, #done-wrap { width: 100%; }
+  }
+  .rowwrap { position: relative; margin: 3px 0; border-radius: 6px; overflow: hidden; }
+  .swipe-bg {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: space-between; padding: 0 12px;
+    font-size: 12px; font-weight: 700; color: #fff;
+    background: linear-gradient(to right, #2e7d32 50%, #757575 50%);
+  }
+  .row {
+    position: relative; background: #fff; border-radius: 6px;
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px 6px; min-height: 30px;
+  }
+  .row.dragging-src { opacity: .35; }
+  .rowwrap.drop-before { box-shadow: 0 -2px 0 0 #1a73e8; }
+  .rowwrap.drop-after { box-shadow: 0 2px 0 0 #1a73e8; }
+  .section.drop-target { outline: 2px dashed #1a73e8; outline-offset: 2px; border-radius: 6px; }
+  .grip {
+    cursor: grab; color: #bbb; font-size: 13px; padding: 2px 1px;
+    touch-action: none; user-select: none; -webkit-user-select: none; flex: none;
+  }
+  .tag {
+    flex: none; font-size: 10px; font-weight: 700; color: #fff;
+    padding: 1px 6px; border-radius: 8px; background: #888;
+  }
+  .tag-personal { background: #2e7d32; }
+  .tag-work { background: #1565c0; }
+  .text { flex: 1; min-width: 0; overflow-wrap: anywhere; cursor: text; padding: 2px 0; }
+  .text.stale { color: #8b0000; font-weight: 600; }
+  .done-date { flex: none; font-size: 11px; color: #888; }
+  .row.done-row .text { color: #666; }
+  input.edit-text {
+    flex: 1; min-width: 0; font: inherit; padding: 2px 4px;
+    border: 1px solid #1a73e8; border-radius: 4px; outline: none;
+  }
+  button {
+    font: inherit; border: none; background: none; cursor: pointer;
+    padding: 3px 5px; border-radius: 4px; color: #444; flex: none;
+    display: inline-flex; align-items: center;
+  }
+  button:hover { background: #eee; }
+  button svg { width: 15px; height: 15px; display: block; }
+  .word { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 9px; }
+  .word-today { color: #c62828; background: #fdecea; }
+  .word-someday { color: #666; background: #eee; }
+  .word-later { color: #666; background: #eee; font-size: 10px; padding: 1px 6px; height: 24px; }
+  .word-readd { color: #333; background: #e8e8e8; }
+  .notes-box { background: #fff; border-top: 1px solid #eee; padding: 4px 8px 6px 26px; }
+  .notes-box textarea {
+    width: 100%; font: inherit; font-size: 12px; color: #444;
+    border: 1px solid #ddd; border-radius: 4px; padding: 4px 6px;
+    resize: vertical; min-height: 34px; outline: none;
+  }
+  .notes-box textarea:focus { border-color: #1a73e8; }
+  .add-box {
+    width: 100%; font: inherit; padding: 6px 8px; margin-top: 5px;
+    border: 1px solid #bbb; border-radius: 6px; background: #fff; outline: none;
+  }
+  .add-box:focus { border-color: #1a73e8; }
+  .empty { color: #777; font-size: 12px; padding: 4px 2px; }
+  #toast {
+    position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%);
+    background: #333; color: #fff; font-size: 13px; padding: 7px 14px;
+    border-radius: 16px; opacity: 0; pointer-events: none;
+    transition: opacity .2s; max-width: 90vw; text-align: center; z-index: 50;
+  }
+  #toast.show { opacity: .95; }
+  #config {
+    max-width: 420px; margin: 60px auto; background: #fff; border-radius: 10px;
+    padding: 20px; box-shadow: 0 2px 12px rgba(0,0,0,.18);
+  }
+  #config h1 { font-size: 17px; margin: 0 0 6px; }
+  #config p { color: #555; font-size: 13px; margin: 0 0 14px; }
+  #config label { display: block; font-size: 12px; font-weight: 700; color: #555; margin: 10px 0 3px; }
+  #config input {
+    width: 100%; font: inherit; padding: 7px 8px;
+    border: 1px solid #bbb; border-radius: 6px; outline: none;
+  }
+  #config button {
+    margin-top: 16px; background: #1a73e8; color: #fff; font-weight: 700;
+    padding: 8px 18px; border-radius: 6px;
+  }
+  .drag-ghost {
+    position: fixed; z-index: 60; pointer-events: none; opacity: .92;
+    box-shadow: 0 4px 16px rgba(0,0,0,.3); border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+<div id="app" hidden>
+  <div id="today-wrap"></div>
+  <div id="lists"></div>
+  <div id="done-wrap"></div>
+</div>
+<div id="config" hidden>
+  <h1>Todo setup</h1>
+  <p>Paste the backend URL and token once on this device. Normally you
+     provision via a link like <code>#t=TOKEN</code> instead.</p>
+  <label for="cfg-backend">Backend URL</label>
+  <input id="cfg-backend" type="url" autocomplete="off" spellcheck="false">
+  <label for="cfg-token">Token</label>
+  <input id="cfg-token" type="text" autocomplete="off" spellcheck="false">
+  <button id="cfg-save">Save</button>
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ================= config ================= */
+var BACKEND_URL = 'https://script.google.com/macros/s/AKfycbzy45pN7hzh6hJyh3Yd8HJ4pbZUHel-BrPMVNacgHtv_0tygQyUaCrifCshCxFYdEpT2A/exec';
+
+var LS_BACKEND = 'todo.backend', LS_TOKEN = 'todo.token';
+var backendUrl = null, token = null;
+
+(function readConfig() {
+  var frag = {};
+  if (location.hash.length > 1) {
+    location.hash.slice(1).split('&').forEach(function (kv) {
+      var i = kv.indexOf('=');
+      if (i > 0) frag[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1));
+    });
+  }
+  if (frag.backend) localStorage.setItem(LS_BACKEND, frag.backend);
+  if (frag.t) localStorage.setItem(LS_TOKEN, frag.t);
+  if (frag.backend || frag.t) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  backendUrl = localStorage.getItem(LS_BACKEND) ||
+    (BACKEND_URL.indexOf('PASTE_') === 0 ? null : BACKEND_URL);
+  token = localStorage.getItem(LS_TOKEN);
+})();
+
+var IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+/* ================= state ================= */
+var state = { lists: [], entries: [] };       // local, optimistic
+var serverState = { lists: [], entries: [] }; // last acknowledged by backend
+var serverRevision = -1;
+var undoStack = [], redoStack = [];
+var openNotes = new Set();
+var addDrafts = {};                            // listId -> draft text
+var typing = false, dragging = false;
+var pendingRemote = null;                      // {revision, state} deferred
+var flushTimer = null, flushing = false;
+
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function nowISO() { return new Date().toISOString(); }
+function uid() {
+  return crypto.randomUUID ? crypto.randomUUID()
+    : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+}
+function entryById(id) {
+  return state.entries.find(function (e) { return e.id === id; });
+}
+function listById(id) {
+  return state.lists.find(function (l) { return l.id === id; });
+}
+function toast(msg) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._h);
+  toast._h = setTimeout(function () { t.classList.remove('show'); }, 2600);
+}
+
+/* ================= derived views ================= */
+function todayEntries() {
+  return state.entries
+    .filter(function (e) { return e.urgency === 'urgent' && !e.completedAt; })
+    .sort(function (a, b) { return (a.todayOrder || 0) - (b.todayOrder || 0); });
+}
+function listEntries(listId) {
+  return state.entries
+    .filter(function (e) { return e.listId === listId && !e.completedAt; })
+    .sort(function (a, b) {
+      var ga = a.urgency === 'urgent' ? 0 : 1;
+      var gb = b.urgency === 'urgent' ? 0 : 1;
+      return ga - gb || (a.sortOrder || 0) - (b.sortOrder || 0);
+    });
+}
+function doneEntries() {
+  var cutoff = Date.now() - 3 * 24 * 3600 * 1000;
+  return state.entries
+    .filter(function (e) {
+      return e.completedAt && Date.parse(e.completedAt) >= cutoff;
+    })
+    .sort(function (a, b) {
+      return Date.parse(b.completedAt) - Date.parse(a.completedAt);
+    });
+}
+function maxField(field, filter) {
+  var m = -1;
+  state.entries.forEach(function (e) {
+    if (filter(e) && typeof e[field] === 'number' && e[field] > m) m = e[field];
+  });
+  return m;
+}
+function isStale(e) {
+  return e.todaySince &&
+    Date.now() - Date.parse(e.todaySince) >= 2 * 24 * 3600 * 1000;
+}
+
+/* ================= mutations ================= */
+function commit(mutFn, opts) {
+  opts = opts || {};
+  if (!opts.noUndo) {
+    undoStack.push(clone(state));
+    if (undoStack.length > 100) undoStack.shift();
+    redoStack = [];
+  }
+  mutFn(state);
+  if (!opts.noRender) render();
+  scheduleFlush();
+}
+function undo() {
+  if (!undoStack.length) return;
+  redoStack.push(clone(state));
+  state = undoStack.pop();
+  render(); scheduleFlush();
+}
+function redo() {
+  if (!redoStack.length) return;
+  undoStack.push(clone(state));
+  state = redoStack.pop();
+  render(); scheduleFlush();
+}
+document.addEventListener('keydown', function (ev) {
+  var mod = ev.metaKey || ev.ctrlKey;
+  if (!mod || ev.key.toLowerCase() !== 'z') return;
+  // Let text fields keep their own undo while editing.
+  var tag = (document.activeElement || {}).tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  ev.preventDefault();
+  if (ev.shiftKey) redo(); else undo();
+});
+
+function addEntry(listId, text, urgency) {
+  commit(function (s) {
+    s.entries.push({
+      id: uid(), listId: listId, text: text, notes: '',
+      urgency: urgency,
+      sortOrder: maxField('sortOrder', function (e) {
+        return e.listId === listId && !e.completedAt;
+      }) + 1,
+      todayOrder: maxField('todayOrder', function (e) {
+        return e.urgency === 'urgent' && !e.completedAt;
+      }) + 1,
+      todaySince: urgency === 'urgent' ? nowISO() : null,
+      completedAt: null, createdAt: nowISO()
+    });
+  });
+}
+function setUrgency(e, urgency) {
+  commit(function () {
+    e.urgency = urgency;
+    if (urgency === 'urgent') {
+      e.todaySince = nowISO();
+      e.todayOrder = maxField('todayOrder', function (x) {
+        return x.urgency === 'urgent' && !x.completedAt && x.id !== e.id;
+      }) + 1;
+    } else {
+      e.todaySince = null;
+    }
+  });
+}
+function markDone(e) {
+  commit(function () { e.completedAt = nowISO(); e.todaySince = null; });
+}
+function reAdd(e) {
+  commit(function () {
+    e.completedAt = null;
+    var min = Infinity;
+    state.entries.forEach(function (x) {
+      if (x.listId === e.listId && !x.completedAt && x.id !== e.id) {
+        min = Math.min(min, x.sortOrder || 0);
+      }
+    });
+    e.sortOrder = (min === Infinity ? 0 : min - 1);
+    if (e.urgency === 'urgent') {
+      e.todaySince = nowISO();
+      e.todayOrder = maxField('todayOrder', function (x) {
+        return x.urgency === 'urgent' && !x.completedAt && x.id !== e.id;
+      }) + 1;
+    }
+  });
+}
+function deleteEntry(e) {
+  commit(function (s) {
+    s.entries = s.entries.filter(function (x) { return x.id !== e.id; });
+  });
+}
+
+/* ================= sync ================= */
+var ENTRY_FIELDS = ['listId', 'text', 'notes', 'urgency', 'sortOrder',
+  'todayOrder', 'todaySince', 'completedAt', 'createdAt'];
+
+function diffOps(base, cur) {
+  var ops = [];
+  var baseLists = {}, curLists = {};
+  base.lists.forEach(function (l) { baseLists[l.id] = l; });
+  cur.lists.forEach(function (l) { curLists[l.id] = l; });
+  cur.lists.forEach(function (l) {
+    if (!baseLists[l.id]) ops.push({ type: 'add_list', id: l.id, name: l.name });
+    else if (baseLists[l.id].name !== l.name) {
+      ops.push({ type: 'rename_list', id: l.id, name: l.name });
+    }
+  });
+  base.lists.forEach(function (l) {
+    if (!curLists[l.id]) ops.push({ type: 'delete_list', id: l.id });
+  });
+  var baseE = {}, curE = {};
+  base.entries.forEach(function (e) { baseE[e.id] = e; });
+  cur.entries.forEach(function (e) { curE[e.id] = e; });
+  cur.entries.forEach(function (e) {
+    var b = baseE[e.id];
+    if (!b) {
+      var op = { type: 'add_entry', id: e.id };
+      ENTRY_FIELDS.forEach(function (k) { op[k] = e[k]; });
+      ops.push(op);
+    } else {
+      var changed = { type: 'edit_entry', id: e.id }, any = false;
+      ENTRY_FIELDS.forEach(function (k) {
+        if (JSON.stringify(b[k]) !== JSON.stringify(e[k])) {
+          changed[k] = e[k]; any = true;
+        }
+      });
+      if (any) ops.push(changed);
+    }
+  });
+  base.entries.forEach(function (e) {
+    if (!curE[e.id]) ops.push({ type: 'delete_entry', id: e.id });
+  });
+  return ops;
+}
+
+// Three-way merge: local changes (base->local) replayed onto remote.
+function mergeStates(base, local, remote) {
+  var merged = clone(remote);
+  function mergeCollection(key) {
+    var baseMap = {}, localMap = {}, remoteMap = {};
+    base[key].forEach(function (x) { baseMap[x.id] = x; });
+    local[key].forEach(function (x) { localMap[x.id] = x; });
+    merged[key].forEach(function (x) { remoteMap[x.id] = x; });
+    // deletions + edits
+    merged[key] = merged[key].filter(function (x) {
+      if (baseMap[x.id] && !localMap[x.id]) return false; // locally deleted
+      return true;
+    });
+    merged[key].forEach(function (x, i) {
+      var b = baseMap[x.id], l = localMap[x.id];
+      if (b && l && JSON.stringify(b) !== JSON.stringify(l)) {
+        merged[key][i] = clone(l); // locally edited wins
+      }
+    });
+    // additions
+    local[key].forEach(function (x) {
+      if (!baseMap[x.id] && !remoteMap[x.id]) merged[key].push(clone(x));
+    });
+  }
+  mergeCollection('lists');
+  mergeCollection('entries');
+  return merged;
+}
+
+function api(body) {
+  body.token = token;
+  return fetch(backendUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  }).then(function (r) { return r.json(); });
+}
+
+function scheduleFlush() {
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(flush, 400);
+}
+function flush() {
+  if (flushing || !backendUrl || !token) return;
+  var ops = diffOps(serverState, state);
+  if (!ops.length) return;
+  flushing = true;
+  var snapshot = clone(state);
+  api({ action: 'ops', baseRevision: serverRevision, ops: ops })
+    .then(function (resp) {
+      flushing = false;
+      if (resp.ok) {
+        serverState = snapshot;
+        serverRevision = resp.revision;
+        if (diffOps(serverState, state).length) scheduleFlush();
+      } else if (resp.error === 'conflict') {
+        state = mergeStates(serverState, state, resp.state);
+        serverState = resp.state;
+        serverRevision = resp.revision;
+        render();
+        scheduleFlush();
+      } else {
+        toast('Sync failed: ' + (resp.error || 'unknown'));
+        setTimeout(scheduleFlush, 5000);
+      }
+    })
+    .catch(function () {
+      flushing = false;
+      toast('Offline — will retry');
+      setTimeout(scheduleFlush, 5000);
+    });
+}
+
+function adoptRemote(revision, remoteState) {
+  if (diffOps(serverState, state).length) {
+    state = mergeStates(serverState, state, remoteState);
+  } else {
+    state = clone(remoteState);
+  }
+  serverState = clone(remoteState);
+  serverRevision = revision;
+  render();
+  scheduleFlush();
+}
+function poll() {
+  if (!backendUrl || !token || flushing) return;
+  api({ action: 'get' }).then(function (resp) {
+    if (!resp.ok || resp.revision === serverRevision) return;
+    if (typing || dragging) {
+      pendingRemote = { revision: resp.revision, state: resp.state };
+    } else {
+      adoptRemote(resp.revision, resp.state);
+    }
+  }).catch(function () { /* offline; next poll retries */ });
+}
+function applyPendingRemote() {
+  if (pendingRemote && !typing && !dragging) {
+    var p = pendingRemote; pendingRemote = null;
+    adoptRemote(p.revision, p.state);
+  }
+}
+setInterval(poll, 5000);
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) poll();
+});
+
+/* ================= rendering ================= */
+var ICONS = {
+  notes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3h11l3 3v15H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12.5 L9.5 18 L20 6"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>'
+};
+function el(tag, cls, text) {
+  var n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+}
+function iconBtn(icon, title, fn) {
+  var b = el('button');
+  b.innerHTML = ICONS[icon];
+  b.title = title;
+  b.addEventListener('click', function (ev) { ev.stopPropagation(); fn(); });
+  return b;
+}
+
+function renderRow(e, section) {
+  var wrap = el('div', 'rowwrap');
+  wrap.dataset.entryId = e.id;
+  wrap.dataset.section = section;
+  if (IS_IOS) {
+    var bg = el('div', 'swipe-bg');
+    bg.appendChild(el('span', null, section === 'done' ? 'Re-add' : 'Done'));
+    bg.appendChild(el('span', null,
+      section === 'today' ? 'Later' : (e.urgency === 'urgent' ? 'Later' : 'Today')));
+    wrap.appendChild(bg);
+  }
+  var row = el('div', 'row' + (section === 'done' ? ' done-row' : ''));
+  wrap.appendChild(row);
+
+  var grip = el('span', 'grip', '⠿');
+  grip.title = 'Drag to reorder';
+  row.appendChild(grip);
+  attachDrag(grip, wrap, e, section);
+
+  if (section === 'today' || section === 'done') {
+    var list = listById(e.listId);
+    var tag = el('span', 'tag tag-' + e.listId, list ? list.name : e.listId);
+    row.appendChild(tag);
+  }
+
+  var text = el('span', 'text' + (section === 'today' && isStale(e) ? ' stale' : ''), e.text);
+  if (section === 'today' && isStale(e)) {
+    text.title = 'In Today since ' + new Date(e.todaySince).toLocaleDateString();
+  }
+  text.addEventListener('click', function () { editText(e, text); });
+  row.appendChild(text);
+
+  if (section === 'done' && e.completedAt) {
+    row.appendChild(el('span', 'done-date',
+      new Date(e.completedAt).toLocaleDateString(undefined,
+        { month: 'short', day: 'numeric' })));
+  }
+
+  row.appendChild(iconBtn('notes', 'Notes', function () {
+    if (openNotes.has(e.id)) openNotes.delete(e.id); else openNotes.add(e.id);
+    render();
+  }));
+  if (section !== 'done') {
+    row.appendChild(iconBtn('check', 'Done', function () { markDone(e); }));
+  }
+  row.appendChild(iconBtn('trash', 'Delete', function () { deleteEntry(e); }));
+
+  var word;
+  if (section === 'done') {
+    word = el('button', 'word word-readd', 'Re-add');
+    word.addEventListener('click', function () { reAdd(e); });
+  } else if (section === 'today') {
+    word = el('button', 'word word-later', 'Later');
+    word.addEventListener('click', function () { setUrgency(e, 'someday'); });
+  } else if (e.urgency === 'urgent') {
+    word = el('button', 'word word-today', 'Today');
+    word.addEventListener('click', function () { setUrgency(e, 'someday'); });
+  } else {
+    word = el('button', 'word word-someday', 'Someday');
+    word.addEventListener('click', function () { setUrgency(e, 'urgent'); });
+  }
+  row.appendChild(word);
+
+  if (openNotes.has(e.id)) {
+    var box = el('div', 'notes-box');
+    var ta = el('textarea');
+    ta.value = e.notes || '';
+    ta.placeholder = 'Notes…';
+    ta.addEventListener('focus', function () {
+      typing = true;
+      undoStack.push(clone(state)); redoStack = [];
+    });
+    ta.addEventListener('input', function () {
+      e.notes = ta.value;
+      scheduleFlush();
+    });
+    ta.addEventListener('blur', function () {
+      typing = false; applyPendingRemote();
+    });
+    box.appendChild(ta);
+    wrap.appendChild(box);
+  }
+
+  if (IS_IOS) attachSwipe(row, e, section);
+  return wrap;
+}
+
+function editText(e, span) {
+  var input = el('input', 'edit-text');
+  input.value = e.text;
+  span.replaceWith(input);
+  typing = true;
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+  var done = false;
+  function finish(save) {
+    if (done) return; done = true;
+    typing = false;
+    var v = input.value.trim();
+    if (save && v && v !== e.text) {
+      commit(function () { e.text = v; });
+    } else {
+      render();
+    }
+    applyPendingRemote();
+  }
+  input.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter') finish(true);
+    else if (ev.key === 'Escape') finish(false);
+    ev.stopPropagation();
+  });
+  input.addEventListener('blur', function () { finish(true); });
+}
+
+function renderSection(container, title, section, entries, opts) {
+  opts = opts || {};
+  container.innerHTML = '';
+  var sec = el('div', 'section');
+  sec.dataset.section = section;
+  sec.appendChild(el('div', 'section-title', title));
+  if (!entries.length && !opts.hideEmpty) {
+    sec.appendChild(el('div', 'empty', 'Nothing here'));
+  }
+  entries.forEach(function (e) { sec.appendChild(renderRow(e, section)); });
+  if (opts.addListId) {
+    var input = el('input', 'add-box');
+    input.placeholder = 'Add to ' + title + '… (Enter = Today, Shift+Enter = Someday)';
+    input.value = addDrafts[opts.addListId] || '';
+    input.addEventListener('focus', function () { typing = true; });
+    input.addEventListener('blur', function () {
+      typing = false; applyPendingRemote();
+    });
+    input.addEventListener('input', function () {
+      addDrafts[opts.addListId] = input.value;
+    });
+    input.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter') return;
+      var v = input.value.trim();
+      if (!v) return;
+      addDrafts[opts.addListId] = '';
+      addEntry(opts.addListId, v, ev.shiftKey ? 'someday' : 'urgent');
+      // render() rebuilt the DOM; refocus this list's add box.
+      var again = document.querySelector(
+        '.section[data-section="' + opts.addListId + '"] .add-box');
+      if (again) { again.focus(); typing = true; }
+    });
+    sec.appendChild(input);
+  }
+  container.appendChild(sec);
+  return sec;
+}
+
+function render() {
+  var activeAdd = null;
+  var ae = document.activeElement;
+  if (ae && ae.classList && ae.classList.contains('add-box')) {
+    var secEl = ae.closest('.section');
+    if (secEl) activeAdd = secEl.dataset.section;
+  }
+  renderSection(document.getElementById('today-wrap'),
+    'Today', 'today', todayEntries());
+  var listsEl = document.getElementById('lists');
+  listsEl.innerHTML = '';
+  state.lists.forEach(function (list) {
+    var holder = el('div');
+    renderSection(holder, list.name, list.id, listEntries(list.id),
+      { addListId: list.id });
+    listsEl.appendChild(holder);
+  });
+  renderSection(document.getElementById('done-wrap'),
+    'Done', 'done', doneEntries(), { hideEmpty: true });
+  if (activeAdd) {
+    var again = document.querySelector(
+      '.section[data-section="' + activeAdd + '"] .add-box');
+    if (again && document.activeElement !== again) {
+      again.focus();
+      again.setSelectionRange(again.value.length, again.value.length);
+    }
+  }
+}
+
+/* ================= drag (pointer events, mouse + touch via grip) ================= */
+function sectionEntries(section) {
+  if (section === 'today') return todayEntries();
+  if (section === 'done') return doneEntries();
+  return listEntries(section);
+}
+function attachDrag(grip, wrap, entry, section) {
+  grip.addEventListener('pointerdown', function (ev) {
+    ev.preventDefault();
+    var startX = ev.clientX, startY = ev.clientY;
+    var ghost = null, target = null; // {section, index}
+    var rect = wrap.getBoundingClientRect();
+
+    function onMove(mv) {
+      if (!ghost) {
+        if (Math.hypot(mv.clientX - startX, mv.clientY - startY) < 5) return;
+        dragging = true;
+        ghost = wrap.querySelector('.row').cloneNode(true);
+        ghost.classList.add('drag-ghost');
+        ghost.style.width = rect.width + 'px';
+        document.body.appendChild(ghost);
+        wrap.querySelector('.row').classList.add('dragging-src');
+      }
+      ghost.style.left = (mv.clientX - 20) + 'px';
+      ghost.style.top = (mv.clientY - 15) + 'px';
+      target = dropTarget(mv.clientX, mv.clientY, entry.id);
+      paintDropIndicator(target);
+    }
+    function onUp() {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
+      if (ghost) ghost.remove();
+      clearDropIndicator();
+      var wasDragging = dragging;
+      dragging = false;
+      if (wasDragging && target) applyDrop(entry, section, target);
+      else if (wasDragging) render();
+      applyPendingRemote();
+    }
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onUp);
+  });
+}
+function dropTarget(x, y, draggedId) {
+  var node = document.elementFromPoint(x, y);
+  if (!node) return null;
+  var sec = node.closest ? node.closest('.section') : null;
+  if (!sec || sec.dataset.section === 'done') return null;
+  var section = sec.dataset.section;
+  var wraps = Array.prototype.slice.call(
+    sec.querySelectorAll('.rowwrap'))
+    .filter(function (w) { return w.dataset.entryId !== draggedId; });
+  var index = wraps.length;
+  for (var i = 0; i < wraps.length; i++) {
+    var r = wraps[i].getBoundingClientRect();
+    if (y < r.top + r.height / 2) { index = i; break; }
+  }
+  return { section: section, index: index, wraps: wraps };
+}
+function clearDropIndicator() {
+  document.querySelectorAll('.drop-before,.drop-after').forEach(function (n) {
+    n.classList.remove('drop-before', 'drop-after');
+  });
+  document.querySelectorAll('.section.drop-target').forEach(function (n) {
+    n.classList.remove('drop-target');
+  });
+}
+function paintDropIndicator(target) {
+  clearDropIndicator();
+  if (!target) return;
+  if (!target.wraps.length) {
+    var sec = document.querySelector(
+      '.section[data-section="' + target.section + '"]');
+    if (sec) sec.classList.add('drop-target');
+  } else if (target.index < target.wraps.length) {
+    target.wraps[target.index].classList.add('drop-before');
+  } else {
+    target.wraps[target.wraps.length - 1].classList.add('drop-after');
+  }
+}
+function applyDrop(entry, fromSection, target) {
+  commit(function () {
+    if (target.section === 'today') {
+      var wasUrgent = entry.urgency === 'urgent' && !entry.completedAt;
+      entry.urgency = 'urgent';
+      entry.completedAt = null;
+      if (!wasUrgent) entry.todaySince = nowISO();
+      var today = todayEntries().filter(function (e) { return e.id !== entry.id; });
+      today.splice(Math.min(target.index, today.length), 0, entry);
+      today.forEach(function (e, i) { e.todayOrder = i; });
+    } else {
+      var listId = target.section;
+      var inList = listEntries(listId).filter(function (e) { return e.id !== entry.id; });
+      var urgentCount = inList.filter(function (e) {
+        return e.urgency === 'urgent';
+      }).length;
+      var idx = Math.min(target.index, inList.length);
+      entry.listId = listId;
+      entry.completedAt = null;
+      if (fromSection !== 'today') {
+        // Position within the list decides urgency at the boundary.
+        if (idx < urgentCount) entry.urgency = 'urgent';
+        else if (idx > urgentCount) entry.urgency = 'someday';
+        // idx === urgentCount: keep current urgency
+      }
+      // From Today: refile only, stays urgent.
+      if (entry.urgency === 'urgent') {
+        if (!entry.todaySince) entry.todaySince = nowISO();
+      } else {
+        entry.todaySince = null;
+      }
+      inList.splice(idx, 0, entry);
+      inList.forEach(function (e, i) { e.sortOrder = i; });
+      if (entry.urgency === 'urgent' && fromSection !== 'today') {
+        entry.todayOrder = maxField('todayOrder', function (x) {
+          return x.urgency === 'urgent' && !x.completedAt && x.id !== entry.id;
+        }) + 1;
+      }
+    }
+  });
+}
+
+/* ================= swipe (iOS only) ================= */
+function attachSwipe(row, entry, section) {
+  var startX = 0, startY = 0, dx = 0, active = false, horizontal = false;
+  row.addEventListener('touchstart', function (ev) {
+    if (ev.target.closest('button,input,textarea,.grip')) return;
+    var t = ev.touches[0];
+    startX = t.clientX; startY = t.clientY; dx = 0;
+    active = true; horizontal = false;
+    row.style.transition = 'none';
+  }, { passive: true });
+  row.addEventListener('touchmove', function (ev) {
+    if (!active) return;
+    var t = ev.touches[0];
+    dx = t.clientX - startX;
+    var dy = t.clientY - startY;
+    if (!horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
+      horizontal = true;
+    }
+    if (horizontal) {
+      ev.preventDefault();
+      row.style.transform = 'translateX(' + dx + 'px)';
+    }
+  }, { passive: false });
+  function end() {
+    if (!active) return;
+    active = false;
+    row.style.transition = 'transform .15s';
+    row.style.transform = '';
+    if (!horizontal) return;
+    if (dx > 80) {
+      if (section === 'done') reAdd(entry); else markDone(entry);
+    } else if (dx < -80 && section !== 'done') {
+      setUrgency(entry, entry.urgency === 'urgent' ? 'someday' : 'urgent');
+    }
+  }
+  row.addEventListener('touchend', end);
+  row.addEventListener('touchcancel', end);
+}
+
+/* ================= boot ================= */
+function boot() {
+  if (!backendUrl || !token) {
+    document.getElementById('config').hidden = false;
+    document.getElementById('cfg-backend').value = backendUrl || '';
+    document.getElementById('cfg-token').value = token || '';
+    document.getElementById('cfg-save').addEventListener('click', function () {
+      var b = document.getElementById('cfg-backend').value.trim();
+      var t = document.getElementById('cfg-token').value.trim();
+      if (!b || !t) { toast('Both fields required'); return; }
+      localStorage.setItem(LS_BACKEND, b);
+      localStorage.setItem(LS_TOKEN, t);
+      location.reload();
+    });
+    return;
+  }
+  document.getElementById('app').hidden = false;
+  render();
+  api({ action: 'get' }).then(function (resp) {
+    if (resp.ok) {
+      adoptRemote(resp.revision, resp.state);
+    } else {
+      toast('Load failed: ' + (resp.error || 'unknown'));
+    }
+  }).catch(function () { toast('Could not reach backend'); });
+
+  if ('serviceWorker' in navigator &&
+      location.protocol.indexOf('http') === 0) {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+}
+boot();
+</script>
+</body>
+</html>
