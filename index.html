@@ -96,11 +96,6 @@
   }
   .rowwrap.drop-before::before { top: 0; }
   .rowwrap.drop-after::after { bottom: 0; }
-  .swipe-bg {
-    position: absolute; inset: 0; display: flex; align-items: center;
-    justify-content: space-between; padding: 0 16px;
-    font-size: 14px; font-weight: 600; color: #fff;
-  }
   .row {
     position: relative; background: var(--surface);
     border: 1px solid var(--border); border-radius: 8px;
@@ -273,6 +268,7 @@ var backendUrl = null, token = null;
     (BACKEND_URL.indexOf('PASTE_') === 0 ? null : BACKEND_URL);
   token = localStorage.getItem(LS_TOKEN);
 })();
+
 
 var IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -645,18 +641,6 @@ function renderRow(e, section) {
   var wrap = el('div', 'rowwrap');
   wrap.dataset.entryId = e.id;
   wrap.dataset.section = section;
-  if (IS_IOS) {
-    var leftColor = '#15803d';
-    var rightColor = (section !== 'today' && e.urgency !== 'urgent')
-      ? '#d93a1e' : '#5b6b7d';
-    var bg = el('div', 'swipe-bg');
-    bg.style.background = 'linear-gradient(to right, ' + leftColor +
-      ' 50%, ' + rightColor + ' 50%)';
-    bg.appendChild(el('span', null, section === 'done' ? 'Re-add' : 'Done'));
-    bg.appendChild(el('span', null,
-      section === 'today' ? 'Later' : (e.urgency === 'urgent' ? 'Later' : 'Today')));
-    wrap.appendChild(bg);
-  }
   var row = el('div', 'row' + (section === 'done' ? ' done-row' : ''));
   wrap.appendChild(row);
   var main = el('div', 'row-main');
@@ -751,7 +735,6 @@ function renderRow(e, section) {
     row.appendChild(box);
   }
 
-  if (IS_IOS) attachSwipe(row, e, section);
   return wrap;
 }
 
@@ -784,9 +767,10 @@ function editText(e, span) {
 
 function addBox(list) {
   var input = el('input', 'add-box');
-  input.placeholder =
-    'Add to ' + list.name + '… (Enter = Today, Shift+Enter = Someday)';
-  input.title = 'Enter adds Today · Shift+Enter adds Someday';
+  input.placeholder = IS_IOS
+    ? 'Add to ' + list.name + '…'
+    : 'Add to ' + list.name + '… (Enter = Today, Shift+Enter = Someday)';
+  if (!IS_IOS) input.title = 'Enter adds Today · Shift+Enter adds Someday';
   input.value = addDrafts[list.id] || '';
   input.addEventListener('focus', function () { typing = true; });
   input.addEventListener('blur', function () {
@@ -1051,45 +1035,6 @@ function applyDrop(entry, fromSection, target) {
       }
     }
   });
-}
-
-/* ================= swipe (iOS only) ================= */
-function attachSwipe(row, entry, section) {
-  var startX = 0, startY = 0, dx = 0, active = false, horizontal = false;
-  row.addEventListener('touchstart', function (ev) {
-    if (ev.target.closest('button,input,textarea,.grip')) return;
-    var t = ev.touches[0];
-    startX = t.clientX; startY = t.clientY; dx = 0;
-    active = true; horizontal = false;
-    row.style.transition = 'none';
-  }, { passive: true });
-  row.addEventListener('touchmove', function (ev) {
-    if (!active) return;
-    var t = ev.touches[0];
-    dx = t.clientX - startX;
-    var dy = t.clientY - startY;
-    if (!horizontal && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
-      horizontal = true;
-    }
-    if (horizontal) {
-      ev.preventDefault();
-      row.style.transform = 'translateX(' + dx + 'px)';
-    }
-  }, { passive: false });
-  function end() {
-    if (!active) return;
-    active = false;
-    row.style.transition = 'transform .15s';
-    row.style.transform = '';
-    if (!horizontal) return;
-    if (dx > 80) {
-      if (section === 'done') reAdd(entry); else markDone(entry);
-    } else if (dx < -80 && section !== 'done') {
-      setUrgency(entry, entry.urgency === 'urgent' ? 'someday' : 'urgent');
-    }
-  }
-  row.addEventListener('touchend', end);
-  row.addEventListener('touchcancel', end);
 }
 
 /* ================= boot ================= */
