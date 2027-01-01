@@ -38,9 +38,18 @@
     column-gap: 12px; row-gap: 20px;
     padding-top: 16px; padding-bottom: 8px; align-items: start;
   }
-  #done-wrap { padding-top: 12px; padding-bottom: 16px; }
+  #done-wrap { padding-top: 12px; }
+  #notes-wrap { padding-top: 16px; padding-bottom: 16px; }
+  #quick-note {
+    width: 100%; margin-top: 6px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font: inherit; font-size: 14px;
+    line-height: 1.4; color: var(--text); resize: vertical;
+    outline: none; box-shadow: none;
+  }
+  #quick-note:focus { border-color: var(--accent); }
   @media (min-width: 768px) {
-    #today-wrap, #done-wrap {
+    #today-wrap, #done-wrap, #notes-wrap {
       width: calc(50% - 0.375rem); margin: 0 auto;
     }
     #lists { grid-template-columns: 1fr 1fr; }
@@ -231,6 +240,13 @@
   <div id="today-wrap"></div>
   <div id="lists"></div>
   <div id="done-wrap"></div>
+  <div id="notes-wrap">
+    <div class="section" data-section="notes">
+      <div class="sec-head"><h2>Notes</h2></div>
+      <textarea id="quick-note" rows="4" placeholder="Quick notes…"
+        autocomplete="off" autocapitalize="sentences"></textarea>
+    </div>
+  </div>
 </div>
 <div id="config" hidden>
   <h1>Todo setup</h1>
@@ -276,8 +292,14 @@ var IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 /* ================= state ================= */
-var state = { lists: [], entries: [] };       // local, optimistic
-var serverState = { lists: [], entries: [] }; // last acknowledged by backend
+var state = { lists: [], entries: [], note: '' };       // local, optimistic
+var serverState = { lists: [], entries: [], note: '' }; // last acked by backend
+function normalizeState(s) {
+  if (!s.lists) s.lists = [];
+  if (!s.entries) s.entries = [];
+  if (typeof s.note !== 'string') s.note = '';
+  return s;
+}
 var serverRevision = -1;
 var undoStack = [], redoStack = [];
 var openNotes = new Set();
@@ -298,8 +320,8 @@ function loadCache() {
   try {
     var c = JSON.parse(localStorage.getItem(LS_CACHE) || 'null');
     if (c && c.state && c.state.lists && c.state.entries) {
-      state = c.state;
-      serverState = c.serverState || clone(c.state);
+      state = normalizeState(c.state);
+      serverState = normalizeState(c.serverState || clone(c.state));
       serverRevision = typeof c.serverRevision === 'number'
         ? c.serverRevision : -1;
       return true;
@@ -379,14 +401,18 @@ function commit(mutFn, opts) {
 function undo() {
   if (!undoStack.length) return;
   redoStack.push(clone(state));
+  var note = state.note;
   state = undoStack.pop();
+  state.note = note;
   saveCache();
   render(); scheduleFlush();
 }
 function redo() {
   if (!redoStack.length) return;
   undoStack.push(clone(state));
+  var note = state.note;
   state = redoStack.pop();
+  state.note = note;
   saveCache();
   render(); scheduleFlush();
 }
@@ -496,6 +522,9 @@ function diffOps(base, cur) {
   base.entries.forEach(function (e) {
     if (!curE[e.id]) ops.push({ type: 'delete_entry', id: e.id });
   });
+  if ((base.note || '') !== (cur.note || '')) {
+    ops.push({ type: 'set_note', text: cur.note || '' });
+  }
   return ops;
 }
 
@@ -531,7 +560,10 @@ function mergeStates(base, local, remote) {
   }
   mergeCollection('lists');
   mergeCollection('entries');
-  return merged;
+  // Quick note: local change (vs base) wins, else keep remote.
+  merged.note = (local.note || '') !== (base.note || '')
+    ? (local.note || '') : (remote.note || '');
+  return normalizeState(merged);
 }
 
 function api(body) {
@@ -563,7 +595,7 @@ function flush() {
         if (diffOps(serverState, state).length) scheduleFlush();
       } else if (resp.error === 'conflict') {
         state = mergeStates(serverState, state, resp.state);
-        serverState = resp.state;
+        serverState = normalizeState(resp.state);
         serverRevision = resp.revision;
         saveCache();
         render();
@@ -581,12 +613,15 @@ function flush() {
 }
 
 function adoptRemote(revision, remoteState) {
+  var backendHasNote = typeof remoteState.note === 'string';
+  normalizeState(remoteState);
   if (diffOps(serverState, state).length) {
     state = mergeStates(serverState, state, remoteState);
   } else {
     state = clone(remoteState);
   }
   serverState = clone(remoteState);
+  if (!backendHasNote && state.note) serverState.note = state.note;
   serverRevision = revision;
   saveCache();
   render();
@@ -900,6 +935,11 @@ function render() {
     listsEl.appendChild(holder);
   });
   renderDone(document.getElementById('done-wrap'));
+  var noteEl = document.getElementById('quick-note');
+  if (noteEl && document.activeElement !== noteEl &&
+      noteEl.value !== (state.note || '')) {
+    noteEl.value = state.note || '';
+  }
   if (activeAdd) {
     var again = document.querySelector(
       '.section[data-section="' + activeAdd + '"] .add-box');
@@ -1056,6 +1096,16 @@ function boot() {
     return;
   }
   document.getElementById('app').hidden = false;
+  var noteEl = document.getElementById('quick-note');
+  noteEl.addEventListener('focus', function () { typing = true; });
+  noteEl.addEventListener('blur', function () {
+    typing = false; applyPendingRemote();
+  });
+  noteEl.addEventListener('input', function () {
+    state.note = noteEl.value;
+    saveCache();
+    scheduleFlush(); // debounced ~400ms, same sync path as entries
+  });
   var hadCache = loadCache();
   render();               // cached list shows instantly, even offline
   if (hadCache) scheduleFlush();  // push any offline edits from last session
